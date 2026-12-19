@@ -2,237 +2,260 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SmartAttend AI</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='script.css') }}">
-<script src="https://unpkg.com/html5-qrcode" defer></script>
-<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartAttend AI | Smart Classroom</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
 </head>
 <body>
 
-<header>
-    <div>
-        <h2>🎓 SmartAttend AI</h2>
-        <small>Smart Classroom Attendance System</small>
-    </div>
-    <div class="header-actions">
-        <span id="welcome"></span>
-        <button id="logout" class="hidden secondary" onclick="logout()">Logout</button>
-    </div>
-</header>
+<div class="app-shell">
 
-<main>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">SA</div>
+      <div>
+        <h2>SmartAttend<span>AI</span></h2>
+        <small>SMART CAMPUS SYSTEM</small>
+      </div>
+    </div>
+
+    <div class="menu-label">WORKSPACE</div>
+    <nav class="nav-menu">
+      <button class="nav-link active" data-target="dashboard">▦ Dashboard</button>
+      <button class="nav-link" data-target="students">♙ Students</button>
+      <button class="nav-link" data-target="faculty">♧ Faculty</button>
+      <button class="nav-link" data-target="attendance">◷ Attendance</button>
+      <button class="nav-link" data-target="ai-insights">✧ AI Insights</button>
+      <button class="nav-link" data-target="notifications">♧ Notifications</button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="profile-mini">
+        <div class="avatar">SA</div>
+        <div><b>Smart Campus</b><small>Attendance Portal</small></div>
+      </div>
+      <button id="logout" class="logout-btn">↪ Logout</button>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <button class="menu-toggle" id="menu-toggle">☰</button>
+      <div>
+        <h2 id="page-heading">Dashboard Overview</h2>
+        <p>Welcome to your intelligent classroom management platform.</p>
+      </div>
+      <div class="top-actions">
+        <span class="live-status"><i></i> System Online</span>
+        <div class="avatar">SA</div>
+      </div>
+    </header>
 
     <!-- LOGIN -->
-    <section id="login-view" class="panel login-panel">
-        <h1>Welcome Back</h1>
-        <p class="muted">Login to your classroom portal</p>
+    <section id="login-view" class="login-wrapper">
+      <div class="login-art">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="login-symbol">SA</div>
+        <h1>Attendance,<br><span>Reimagined.</span></h1>
+        <p>Smart AI-powered classroom attendance and student performance management.</p>
+        <div class="feature-tags">
+          <span>✧ AI Analytics</span><span>▦ QR Attendance</span><span>♧ Smart Alerts</span>
+        </div>
+      </div>
 
-        <form id="login-form">
-            <label for="role">Login Role</label>
-            <select id="role" required>
-                <option value="student">Student</option>
-                <option value="faculty">Faculty</option>
-                <option value="admin">Admin</option>
-            </select>
+      <form id="login-form" class="login-card">
+        <div class="login-icon">✧</div>
+        <h2>Welcome Back</h2>
+        <p>Sign in to your campus account.</p>
 
-            <label for="username">Username / USN</label>
-            <input id="username" autocomplete="username" placeholder="Enter username or USN" required>
+        <label>Login as</label>
+        <select id="role" required>
+          <option value="admin">Administrator</option>
+          <option value="faculty">Faculty</option>
+          <option value="student">Student</option>
+        </select>
 
-            <label for="password">Password</label>
-            <input id="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+        <label>Username / USN</label>
+        <input id="username" required placeholder="Enter your username or USN">
 
-            <button type="submit">Login</button>
-        </form>
+        <label>Password</label>
+        <input id="password" type="password" required placeholder="Enter your password">
 
+        <button class="primary-btn full-btn" type="submit">Sign In →</button>
         <p id="login-msg" class="message"></p>
-
-        <div class="demo">
-            <h3>Demo Accounts</h3>
-            <p>Admin: <b>admin</b> / admin123</p>
-            <p>Faculty: <b>faculty</b> / faculty123</p>
-            <p>Student: <b>1SS23AI001</b> / student123</p>
-        </div>
+        <small class="login-foot">Secure Smart Campus Authentication</small>
+      </form>
     </section>
 
+    <!-- APPLICATION -->
+    <section id="app-view" class="hidden">
 
-    <!-- ADMIN -->
-    <section id="admin-view" class="hidden">
-        <div class="page-heading">
-            <h1>Admin Dashboard</h1>
-            <p>Manage accounts, classrooms and attendance.</p>
+      <div class="welcome-banner">
+        <div>
+          <span class="eyebrow">SMART CAMPUS / OVERVIEW</span>
+          <h1>Hello, <span id="welcome">User</span> 👋</h1>
+          <p>Here is what's happening in your classroom today.</p>
+        </div>
+        <div class="banner-decoration">✧</div>
+      </div>
+
+      <!-- ADMIN -->
+      <div id="admin-view" class="role-view hidden">
+        <div class="section-heading"><div><h2>Campus Overview</h2><p>Monitor your institution's attendance activity.</p></div></div>
+
+        <div class="stats-grid" id="admin-stats">
+          <article class="stat-card"><span>Total Students</span><strong id="total-students">--</strong><small>Registered students</small></article>
+          <article class="stat-card"><span>Total Faculty</span><strong id="total-faculty">--</strong><small>Faculty accounts</small></article>
+          <article class="stat-card"><span>Attendance Today</span><strong id="today-attendance">--</strong><small>Attendance records</small></article>
+          <article class="stat-card"><span>Active Classes</span><strong id="active-classes">--</strong><small>Ongoing sessions</small></article>
         </div>
 
-        <div class="stats-grid" id="admin-stats"></div>
-
-        <div class="two-column">
-
-            <section class="panel">
-                <h2>Create Student Account</h2>
-                <form id="student-form">
-                    <label>Student Name</label>
-                    <input id="s-name" required placeholder="Student full name">
-
-                    <label>USN / Username</label>
-                    <input id="s-usn" required placeholder="1SS23AI002">
-
-                    <label>Password</label>
-                    <input id="s-pass" type="password" minlength="6" required placeholder="Minimum 6 characters">
-
-                    <label>Branch</label>
-                    <input id="s-branch" placeholder="AIML">
-
-                    <label>Student Phone</label>
-                    <input id="s-phone" type="tel" placeholder="+919876543210">
-
-                    <label>Parent Phone</label>
-                    <input id="p-phone" type="tel" placeholder="+919876543210">
-
-                    <button type="submit">Create Student</button>
-                </form>
-                <p id="student-msg" class="message"></p>
-            </section>
-
-            <section class="panel">
-                <h2>Create Faculty Account</h2>
-                <form id="faculty-form">
-                    <label>Faculty Name</label>
-                    <input id="f-name" required placeholder="Faculty name">
-
-                    <label>Faculty Username</label>
-                    <input id="f-user" required placeholder="Create username">
-
-                    <label>Password</label>
-                    <input id="f-pass" type="password" minlength="6" required placeholder="Minimum 6 characters">
-
-                    <button type="submit">Create Faculty</button>
-                </form>
-                <p id="faculty-msg" class="message"></p>
-            </section>
-
-            <section class="panel">
-                <h2>Add Classroom</h2>
-                <form id="room-form">
-                    <label>Room Number</label>
-                    <input id="room-no" required placeholder="A101">
-
-                    <label>Room Name</label>
-                    <input id="room-name" required placeholder="AIML Classroom">
-
-                    <button type="submit">Add Classroom</button>
-                </form>
-                <p id="room-msg" class="message"></p>
-            </section>
-
+        <div class="content-grid">
+          <div class="panel">
+            <div class="panel-heading"><div><h3>Attendance Analytics</h3><p>Campus attendance overview</p></div><span class="pill">Analytics</span></div>
+            <canvas id="attendance-chart"></canvas>
+          </div>
+          <div class="panel">
+            <div class="panel-heading"><div><h3>AI Performance</h3><p>Smart attendance intelligence</p></div><span class="ai-tag">✧ AI</span></div>
+            <div id="ai-status" class="ai-status">Load AI insights to view analysis.</div>
+            <button class="secondary-btn full-btn" id="load-ai">Generate AI Insights</button>
+          </div>
         </div>
 
-        <section class="panel">
-            <h2>Registered Students</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Name</th><th>USN</th><th>Branch</th><th>Parent Phone</th></tr></thead>
-                    <tbody id="student-list"></tbody>
-                </table>
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Register Student</h3><p>Create a student login account.</p></div></div>
+          <form id="student-form" class="form-grid">
+            <input id="s-name" placeholder="Student name" required>
+            <input id="s-usn" placeholder="Student USN" required>
+            <input id="s-pass" type="password" placeholder="Password" required>
+            <input id="s-branch" placeholder="Branch">
+            <input id="s-phone" placeholder="Student phone">
+            <input id="p-phone" placeholder="Parent phone">
+            <button class="primary-btn" type="submit">+ Add Student</button>
+          </form>
+          <p id="student-msg" class="message"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Register Faculty</h3><p>Create faculty login accounts.</p></div></div>
+          <form id="faculty-form" class="form-grid">
+            <input id="f-name" placeholder="Faculty name" required>
+            <input id="f-user" placeholder="Username" required>
+            <input id="f-pass" type="password" placeholder="Password" required>
+            <button class="primary-btn" type="submit">+ Add Faculty</button>
+          </form>
+          <p id="faculty-msg" class="message"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Classroom Management</h3><p>Add classrooms to the campus.</p></div></div>
+          <form id="room-form" class="form-grid">
+            <input id="room-no" placeholder="Room number" required>
+            <input id="room-name" placeholder="Room name" required>
+            <button class="primary-btn" type="submit">+ Add Room</button>
+          </form>
+          <p id="room-msg" class="message"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-heading"><div><h3>AI Attendance Assistant</h3><p>Ask questions about attendance records.</p></div><span class="ai-tag">✧ AI</span></div>
+          <form id="assistant-form" class="assistant-form">
+            <input id="assistant-question" placeholder="Ask about attendance, absent students..." required>
+            <button class="primary-btn">Ask AI</button>
+          </form>
+          <div id="assistant-answer" class="ai-status"></div>
+          <div id="risk-list"></div>
+          <div id="anomaly-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-heading"><h3>Registered Students</h3></div>
+          <div id="student-list" class="table-wrap">Loading...</div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><h3>Faculty Directory</h3></div>
+          <div id="faculty-list" class="table-wrap">Loading...</div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><h3>Classroom Directory</h3></div>
+          <div id="room-list" class="table-wrap">Loading...</div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><h3>Recent Attendance</h3></div>
+          <div id="admin-records" class="table-wrap">Loading...</div>
+        </div>
+      </div>
+
+      <!-- FACULTY -->
+      <div id="faculty-view" class="role-view hidden">
+        <div class="section-heading"><div><h2>Faculty Workspace</h2><p>Start a classroom session and manage attendance.</p></div></div>
+        <div class="panel">
+          <div class="panel-heading"><h3>Start Attendance Session</h3><span class="live-status"><i></i> Ready</span></div>
+          <form id="start-form" class="form-grid">
+            <input id="subject" placeholder="Subject name" required>
+            <select id="room-select" required><option value="">Select classroom</option></select>
+            <button class="primary-btn">Start Session</button>
+          </form>
+          <p id="faculty-start-msg" class="message"></p>
+        </div>
+        <div class="panel hidden" id="active-box">
+          <div class="panel-heading"><div><h3>Live Attendance</h3><p id="active-info"></p></div><span class="pill live-pill">LIVE</span></div>
+          <div class="qr-layout">
+            <div class="qr-card"><img id="qr" alt="Attendance QR code"><p>Students scan this QR code to mark attendance.</p></div>
+            <div class="live-count-card">
+              <span>Present Students</span><strong id="present-count">0</strong>
+              <span>Absent Students</span><strong id="absent-count">0</strong>
+              <button class="secondary-btn full-btn" id="refresh-session">Refresh Live Count</button>
+              <button class="danger-btn full-btn" id="close-attendance">Close Attendance</button>
+              <p id="close-msg" class="message"></p>
             </div>
-        </section>
-
-        <section class="panel">
-            <h2>Faculty Accounts</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Name</th><th>Username</th></tr></thead>
-                    <tbody id="faculty-list"></tbody>
-                </table>
-            </div>
-        </section>
-
-        <section class="panel">
-            <h2>Classrooms</h2>
-            <div id="room-list"></div>
-        </section>
-
-        <section class="panel">
-            <h2>Attendance Reports</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Student</th><th>USN</th><th>Subject</th><th>Room</th><th>Status</th><th>Date</th></tr></thead>
-                    <tbody id="admin-records"></tbody>
-                </table>
-            </div>
-        </section>
-    </section>
-
-
-    <!-- FACULTY -->
-    <section id="faculty-view" class="hidden">
-        <div class="page-heading">
-            <h1>Faculty Portal</h1>
-            <p>Start and manage classroom attendance.</p>
+          </div>
         </div>
+      </div>
 
-        <section class="panel">
-            <h2>Start Attendance</h2>
-            <form id="start-form">
-                <label>Subject</label>
-                <input id="subject" required placeholder="Data Structures">
-
-                <label>Classroom</label>
-                <select id="room-select" required>
-                    <option value="">Select classroom</option>
-                </select>
-
-                <button type="submit">Start Attendance</button>
-            </form>
-            <p id="faculty-msg" class="message"></p>
-        </section>
-
-        <section id="active-box" class="panel hidden">
-            <h2>Live Attendance QR</h2>
-            <p id="active-info"></p>
-            <img id="qr" alt="Attendance QR code">
-            <p id="live-counts">Waiting for students...</p>
-            <button id="refresh-session" class="secondary">Refresh Attendance Count</button>
-            <button id="close-attendance" class="danger">Close Attendance</button>
-            <p id="close-msg" class="message"></p>
-        </section>
-    </section>
-
-
-    <!-- STUDENT -->
-    <section id="student-view" class="hidden">
-        <div class="page-heading">
-            <h1>Student Portal</h1>
-            <p>Scan your classroom QR and check your attendance.</p>
-        </div>
-
-        <div class="stats-grid" id="student-stats"></div>
-
-        <section class="panel">
-            <h2>Scan Classroom QR</h2>
-            <p class="muted">Allow camera permission and scan the QR displayed by your faculty.</p>
+      <!-- STUDENT -->
+      <div id="student-view" class="role-view hidden">
+        <div class="section-heading"><div><h2>Student Portal</h2><p>View your attendance and mark attendance using QR.</p></div></div>
+        <div id="student-stats" class="stats-grid"></div>
+        <div class="content-grid">
+          <div class="panel">
+            <div class="panel-heading"><h3>QR Attendance Scanner</h3><span class="ai-tag">SCAN</span></div>
             <div id="reader"></div>
-            <button id="start-scanner">Start Scanner</button>
-            <button id="stop-scanner" class="secondary">Stop Scanner</button>
-            <p id="scan-msg" class="message"></p>
-        </section>
-
-        <section class="panel">
-            <h2>My Attendance History</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Subject</th><th>Room</th><th>Status</th><th>Date</th></tr></thead>
-                    <tbody id="student-history"></tbody>
-                </table>
+            <div class="button-row">
+              <button class="primary-btn" id="start-scanner">Start Scanner</button>
+              <button class="secondary-btn" id="stop-scanner">Stop Scanner</button>
             </div>
-        </section>
+            <p id="scan-msg" class="message"></p>
+          </div>
+          <div class="panel">
+            <div class="panel-heading"><h3>Attendance Tips</h3></div>
+            <div class="tip-card">▦ Scan the faculty's active classroom QR code.</div>
+            <div class="tip-card">✓ Wait for the attendance confirmation.</div>
+            <div class="tip-card">◷ Check your attendance history regularly.</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><h3>My Attendance History</h3></div>
+          <div id="student-history" class="table-wrap">Loading...</div>
+        </div>
+      </div>
+
+      <!-- SHARED PLACEHOLDER SECTIONS -->
+      <div id="generic-view" class="role-view hidden">
+        <div class="panel"><h3 id="generic-title">Section</h3><p id="generic-description">Select a section from the sidebar.</p></div>
+      </div>
+
     </section>
+  </main>
+</div>
 
-</main>
-
-<footer>
-    <p>SmartAttend AI · Smart Classroom Attendance Management</p>
-</footer>
-
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
