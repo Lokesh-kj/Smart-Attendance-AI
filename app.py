@@ -1,227 +1,494 @@
 
-import numpy as np
-from sklearn.ensemble import RandomForestClassifier, IsolationForest
+import os
+import secrets
+import sqlite3
+from datetime import datetime, timedelta
+from functools import wraps
+
+from flask import Flask, request, jsonify, session, render_template, url_for
+from werkzeug.security import generate_password_hash, check_password_hash
+
+from database import get_db, initialize_database
+from ai_engine import (
+    predict_attendance_risk,
+    detect_anomalies,
+    attendance_assistant
+)
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "replace-this-secret-before-deployment")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true"
+)
+
+QR_VALID_MINUTES = 2
+initialize_database()
 
 
-def risk_label(rate):
-    if rate < 65:
-        return "High"
-    if rate < 80:
-        return "Medium"
-    return "Low"
+def now():
+    return datetime.now()
 
 
-def build_student_features(records):
-    """
-    records: list of dictionaries containing student_id and status.
-    Returns student attendance statistics.
-    """
-    grouped = {}
-
-    for record in records:
-        sid = record["student_id"]
-        grouped.setdefault(sid, []).append(record["status"])
-
-    features = {}
-
-    for sid, statuses in grouped.items():
-        total = len(statuses)
-        present = sum(x == "Present" for x in statuses)
-        absent = total - present
-        rate = (present / total * 100) if total else 0
-
-        consecutive_absences = 0
-        for status in reversed(statuses):
-            if status == "Absent":
-                consecutive_absences += 1
-            else:
-                break
-
-        features[sid] = {
-            "total": total,
-            "present": present,
-            "absent": absent,
-            "rate": round(rate, 2),
-            "consecutive_absences": consecutive_absences
-        }
-
-    return features
+def stamp():
+    return now().isoformat(timespec="seconds")
 
 
-def predict_attendance_risk(records):
-    """
-    Learns from historical student-session records.
-    It does not invent a prediction when there is not enough data.
-    """
-    stats = build_student_features(records)
+def clean(value):
+    return str(value or "").strip()
 
-    training_x = []
-    training_y = []
 
-    # Build chronological historical examples for each student.
-    grouped = {}
-    for record in records:
-        grouped.setdefault(record["student_id"], []).append(record["status"])
+def body():
+    return request.get_json(silent=True) or {}
 
-    for statuses in grouped.values():
-        previous = []
-        for status in statuses:
-            if len(previous) >= 2:
-                total = len(previous)
-                present = previous.count("Present")
-                rate = present / total * 100
-                recent_rate = previous[-5:].count("Present") / min(5, total) * 100
 
-                training_x.append([
-                    rate,
-                    recent_rate,
-                    total,
-                    previous[-3:].count("Absent"),
-                    len(previous)
-                ])
-                training_y.append(1 if status == "Absent" else 0)
+def fail(message, code=400):
+    return jsonify(ok=False, error=message), code
 
-            previous.append(status)
 
-    if len(training_y) < 20 or len(set(training_y)) < 2:
-        return {
-            "model_status": "Collecting training data",
-            "message": "At least 20 historical examples with both present and absent outcomes are required.",
-            "students": []
-        }
+def auth(*roles):
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not session.get("user_id"):
+                return fail("Login required.", 401)
+            if roles and session.get("role") not in roles:
+                return fail("Permission denied.", 403)
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorator
 
-    model = RandomForestClassifier(
-        n_estimators=150,
-        max_depth=6,
-        random_state=42,
-        class_weight="balanced"
+
+def all_records(con):
+    rows = con.execute("""
+        SELECT a.student_id, a.status, a.marked_at, s.started_at
+        FROM attendance a
+        JOIN sessions s ON s.id=a.session_id
+        ORDER BY s.started_at, a.id
+    """).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_students(con):
+    rows = con.execute("""
+        SELECT id, name, usn, branch, phone, parent_phone
+        FROM users WHERE role='student' ORDER BY name
+    """).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.get("/")
+def home():
+    return render_template("index.html")
+
+
+@app.get("/health")
+def health():
+    return jsonify(ok=True, message="SmartAttend AI is running")
+
+
+@app.get("/api/me")
+def me():
+    if not session.get("user_id"):
+        return jsonify(logged_in=False)
+    return jsonify(
+        logged_in=True,
+        role=session["role"],
+        name=session["name"],
+        username=session["username"]
     )
-    model.fit(np.array(training_x), np.array(training_y))
 
-    predictions = []
 
-    for sid, item in stats.items():
-        if item["total"] < 2:
-            continue
+@app.post("/api/login")
+def login():
+    d = body()
+    role = clean(d.get("role")).lower()
+    username = clean(d.get("username"))
+    password = d.get("password", "")
 
-        recent_statuses = grouped[sid]
-        recent_rate = (
-            recent_statuses[-5:].count("Present")
-            / min(5, len(recent_statuses)) * 100
-        )
+    if role not in ("admin", "faculty", "student"):
+        return fail("Choose a valid portal.")
+    if not username or not password:
+        return fail("Enter username and password.")
 
-        sample = [[
-            item["rate"],
-            recent_rate,
-            item["total"],
-            item["consecutive_absences"],
-            item["total"]
-        ]]
+    with get_db() as con:
+        user = con.execute(
+            "SELECT * FROM users WHERE username=? AND role=?",
+            (username, role)
+        ).fetchone()
 
-        risk = float(model.predict_proba(sample)[0][
-            list(model.classes_).index(1)
-        ]) * 100
+    if not user or not check_password_hash(user["password"], password):
+        return fail("Incorrect username or password.", 401)
 
-        predictions.append({
-            "student_id": sid,
-            "attendance_rate": item["rate"],
-            "risk_percent": round(risk, 1),
-            "risk": "High" if risk >= 70 else (
-                "Medium" if risk >= 40 else "Low"
+    session.clear()
+    session["user_id"] = user["id"]
+    session["role"] = user["role"]
+    session["name"] = user["name"]
+    session["username"] = user["username"]
+
+    return jsonify(ok=True, role=user["role"], name=user["name"])
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/students")
+@auth("admin")
+def add_student():
+    d = body()
+    name = clean(d.get("name"))
+    usn = clean(d.get("usn")).upper()
+    password = d.get("password", "")
+
+    if not name or not usn:
+        return fail("Name and USN are required.")
+    if len(password) < 8:
+        return fail("Use a password with at least 8 characters.")
+
+    try:
+        with get_db() as con:
+            con.execute("""
+                INSERT INTO users
+                (role, username, password, name, usn, branch,
+                 phone, parent_phone, created_at)
+                VALUES ('student', ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                usn, generate_password_hash(password), name, usn,
+                clean(d.get("branch")), clean(d.get("phone")),
+                clean(d.get("parent_phone")), stamp()
+            ))
+        return jsonify(ok=True, message="Student created.", username=usn)
+    except sqlite3.IntegrityError:
+        return fail("This USN already exists.", 409)
+
+
+@app.post("/api/admin/faculty")
+@auth("admin")
+def add_faculty():
+    d = body()
+    name = clean(d.get("name"))
+    username = clean(d.get("username"))
+    password = d.get("password", "")
+
+    if not name or not username or len(password) < 8:
+        return fail("Enter name, username and password of at least 8 characters.")
+
+    try:
+        with get_db() as con:
+            con.execute("""
+                INSERT INTO users(role, username, password, name, created_at)
+                VALUES('faculty', ?, ?, ?, ?)
+            """, (username, generate_password_hash(password), name, stamp()))
+        return jsonify(ok=True, message="Faculty account created.")
+    except sqlite3.IntegrityError:
+        return fail("Username already exists.", 409)
+
+
+@app.post("/api/admin/rooms")
+@auth("admin")
+def add_room():
+    d = body()
+    number = clean(d.get("room_no")).upper()
+    name = clean(d.get("room_name"))
+
+    if not number or not name:
+        return fail("Room number and name are required.")
+
+    try:
+        with get_db() as con:
+            con.execute(
+                "INSERT INTO rooms(room_no, room_name) VALUES(?,?)",
+                (number, name)
             )
-        })
-
-    return {
-        "model_status": "Trained",
-        "message": "Predictions are estimates from historical attendance, not certainty.",
-        "students": sorted(
-            predictions,
-            key=lambda x: x["risk_percent"],
-            reverse=True
-        )
-    }
+        return jsonify(ok=True, message="Room added.")
+    except sqlite3.IntegrityError:
+        return fail("Room number already exists.", 409)
 
 
-def detect_anomalies(records):
-    stats = build_student_features(records)
+@app.get("/api/admin/dashboard")
+@auth("admin")
+def admin_dashboard():
+    with get_db() as con:
+        counts = con.execute("""
+            SELECT
+              (SELECT COUNT(*) FROM users WHERE role='student') students,
+              (SELECT COUNT(*) FROM users WHERE role='faculty') faculty,
+              (SELECT COUNT(*) FROM rooms) rooms,
+              (SELECT COUNT(*) FROM attendance WHERE status='Present') present,
+              (SELECT COUNT(*) FROM attendance WHERE status='Absent') absent
+        """).fetchone()
 
-    if len(stats) < 10:
-        return {
-            "model_status": "Collecting data",
-            "message": "At least 10 students with attendance records are needed.",
-            "students": []
-        }
+        students = get_students(con)
+        faculty = [dict(r) for r in con.execute(
+            "SELECT id,name,username FROM users WHERE role='faculty'"
+        ).fetchall()]
+        rooms = [dict(r) for r in con.execute(
+            "SELECT id,room_no,room_name FROM rooms ORDER BY room_no"
+        ).fetchall()]
+        records = [dict(r) for r in con.execute("""
+            SELECT u.name,u.usn,s.subject,r.room_no,s.started_at,
+                   a.status,a.marked_at
+            FROM attendance a
+            JOIN users u ON u.id=a.student_id
+            JOIN sessions s ON s.id=a.session_id
+            JOIN rooms r ON r.id=s.room_id
+            ORDER BY a.id DESC LIMIT 500
+        """).fetchall()]
 
-    student_ids = list(stats.keys())
-
-    x = np.array([
-        [
-            stats[sid]["rate"],
-            stats[sid]["total"],
-            stats[sid]["consecutive_absences"],
-            stats[sid]["absent"]
-        ]
-        for sid in student_ids
-    ])
-
-    model = IsolationForest(
-        contamination=0.15,
-        random_state=42
+    return jsonify(
+        ok=True, counts=dict(counts), students=students,
+        faculty=faculty, rooms=rooms, records=records
     )
-    labels = model.fit_predict(x)
-
-    results = []
-
-    for index, sid in enumerate(student_ids):
-        if labels[index] == -1:
-            results.append({
-                "student_id": sid,
-                "attendance_rate": stats[sid]["rate"],
-                "reason": "Unusual attendance pattern; manual review recommended."
-            })
-
-    return {
-        "model_status": "Analyzed",
-        "message": "Anomaly flags are not proof of fraud or misconduct.",
-        "students": results
-    }
 
 
-def attendance_assistant(question, students, records):
-    q = question.lower().strip()
+@app.get("/api/ai/insights")
+@auth("admin")
+def ai_insights():
+    with get_db() as con:
+        records = all_records(con)
+        students = get_students(con)
 
-    if not q:
-        return "Please enter an attendance question."
+    risk = predict_attendance_risk(records)
+    anomalies = detect_anomalies(records)
 
-    present = sum(r["status"] == "Present" for r in records)
-    absent = sum(r["status"] == "Absent" for r in records)
+    student_names = {s["id"]: s["name"] for s in students}
 
-    if "how many" in q and ("student" in q or "total" in q):
-        return f"There are {len(students)} registered students."
+    for item in risk.get("students", []):
+        item["name"] = student_names.get(item["student_id"], "Unknown")
 
-    if "absent" in q:
-        return f"There are {absent} absent attendance records in the available report."
+    for item in anomalies.get("students", []):
+        item["name"] = student_names.get(item["student_id"], "Unknown")
 
-    if "present" in q:
-        return f"There are {present} present attendance records in the available report."
+    return jsonify(ok=True, risk=risk, anomalies=anomalies)
 
-    if "low" in q or "risk" in q:
-        low = []
-        grouped = build_student_features(records)
 
-        for student in students:
-            item = grouped.get(student["id"])
-            if item and item["rate"] < 75:
-                low.append(
-                    f'{student["name"]} ({student["usn"]}): {item["rate"]}%'
-                )
+@app.post("/api/ai/assistant")
+@auth("admin", "faculty")
+def ai_assistant():
+    question = clean(body().get("question"))
+    with get_db() as con:
+        students = get_students(con)
+        records = all_records(con)
 
-        return (
-            "Students below 75% attendance: " + "; ".join(low)
-            if low else "No students below 75% in the available records."
+    answer = attendance_assistant(question, students, records)
+    return jsonify(ok=True, answer=answer)
+
+
+@app.get("/api/faculty/dashboard")
+@auth("faculty")
+def faculty_dashboard():
+    with get_db() as con:
+        rooms = [dict(r) for r in con.execute(
+            "SELECT id,room_no,room_name FROM rooms"
+        ).fetchall()]
+
+        active = con.execute("""
+            SELECT s.id,s.subject,s.room_id,s.started_at,
+                   r.room_no,r.room_name
+            FROM sessions s JOIN rooms r ON r.id=s.room_id
+            WHERE s.faculty_id=? AND s.ended_at IS NULL
+            ORDER BY s.id DESC LIMIT 1
+        """, (session["user_id"],)).fetchone()
+
+    return jsonify(
+        ok=True, rooms=rooms, active=dict(active) if active else None
+    )
+
+
+@app.post("/api/faculty/start")
+@auth("faculty")
+def start_session():
+    d = body()
+    subject = clean(d.get("subject"))
+
+    try:
+        room_id = int(d.get("room_id"))
+    except (TypeError, ValueError):
+        return fail("Select a classroom.")
+
+    if not subject:
+        return fail("Enter subject.")
+
+    with get_db() as con:
+        active = con.execute("""
+            SELECT id FROM sessions
+            WHERE faculty_id=? AND ended_at IS NULL
+        """, (session["user_id"],)).fetchone()
+
+        if active:
+            return fail("Close the previous session first.", 409)
+
+        room = con.execute("SELECT id FROM rooms WHERE id=?", (room_id,)).fetchone()
+        if not room:
+            return fail("Classroom not found.", 404)
+
+        token = secrets.token_urlsafe(32)
+        cur = con.execute("""
+            INSERT INTO sessions(subject,room_id,faculty_id,token,started_at)
+            VALUES(?,?,?,?,?)
+        """, (subject, room_id, session["user_id"], token, stamp()))
+        sid = cur.lastrowid
+
+    qr_url = url_for("qr_page", sid=sid, token=token, _external=True)
+    return jsonify(ok=True, session_id=sid, token=token, qr_url=qr_url)
+
+
+@app.get("/qr/<int:sid>")
+def qr_page(sid):
+    token = clean(request.args.get("token"))
+    with get_db() as con:
+        item = con.execute(
+            "SELECT id,started_at,ended_at,token FROM sessions WHERE id=?",
+            (sid,)
+        ).fetchone()
+
+    if not item or item["token"] != token or item["ended_at"]:
+        return "Invalid or closed QR.", 404
+
+    started = datetime.fromisoformat(item["started_at"])
+    if now() - started > timedelta(minutes=QR_VALID_MINUTES):
+        return "This QR code has expired. Ask your faculty to generate a new one.", 410
+
+    return render_template("index.html", qr_session=sid, qr_token=token)
+
+
+@app.post("/api/mark")
+@auth("student")
+def mark_attendance():
+    d = body()
+    try:
+        sid = int(d.get("session_id"))
+    except (TypeError, ValueError):
+        return fail("Invalid session.")
+
+    token = clean(d.get("token"))
+
+    with get_db() as con:
+        item = con.execute(
+            "SELECT * FROM sessions WHERE id=? AND token=?",
+            (sid, token)
+        ).fetchone()
+
+        if not item or item["ended_at"]:
+            return fail("Invalid or closed QR.")
+
+        started = datetime.fromisoformat(item["started_at"])
+        if now() - started > timedelta(minutes=QR_VALID_MINUTES):
+            return fail("QR code expired. Ask faculty for a new QR.")
+
+        try:
+            con.execute("""
+                INSERT INTO attendance(session_id,student_id,status,marked_at)
+                VALUES(?,?,'Present',?)
+            """, (sid, session["user_id"], stamp()))
+        except sqlite3.IntegrityError:
+            return fail("Attendance already marked.", 409)
+
+    return jsonify(ok=True, message="Attendance successfully marked.")
+
+
+@app.get("/api/faculty/session/<int:sid>")
+@auth("faculty")
+def session_status(sid):
+    with get_db() as con:
+        owner = con.execute("""
+            SELECT id,subject,started_at,ended_at
+            FROM sessions WHERE id=? AND faculty_id=?
+        """, (sid, session["user_id"])).fetchone()
+
+        if not owner:
+            return fail("Session not found.", 404)
+
+        counts = con.execute("""
+            SELECT
+              SUM(status='Present') present,
+              SUM(status='Absent') absent
+            FROM attendance WHERE session_id=?
+        """, (sid,)).fetchone()
+
+    return jsonify(
+        ok=True, session=dict(owner),
+        counts={
+            "present": counts["present"] or 0,
+            "absent": counts["absent"] or 0
+        }
+    )
+
+
+@app.post("/api/faculty/close/<int:sid>")
+@auth("faculty")
+def close_session(sid):
+    with get_db() as con:
+        item = con.execute("""
+            SELECT id FROM sessions
+            WHERE id=? AND faculty_id=? AND ended_at IS NULL
+        """, (sid, session["user_id"])).fetchone()
+
+        if not item:
+            return fail("Active session not found.", 404)
+
+        con.execute("""
+            INSERT OR IGNORE INTO attendance
+            (session_id,student_id,status,marked_at)
+            SELECT ?,id,'Absent',?
+            FROM users WHERE role='student'
+        """, (sid, stamp()))
+
+        con.execute(
+            "UPDATE sessions SET ended_at=? WHERE id=?",
+            (stamp(), sid)
         )
 
-    return (
-        "I can answer questions about total students, present records, "
-        "absent records and students with low attendance."
+        counts = con.execute("""
+            SELECT SUM(status='Present') present,
+                   SUM(status='Absent') absent
+            FROM attendance WHERE session_id=?
+        """, (sid,)).fetchone()
+
+    return jsonify(
+        ok=True,
+        present=counts["present"] or 0,
+        absent=counts["absent"] or 0,
+        message="Attendance closed. Absentees recorded."
+    )
+
+
+@app.get("/api/student/dashboard")
+@auth("student")
+def student_dashboard():
+    with get_db() as con:
+        stats = con.execute("""
+            SELECT SUM(status='Present') present,
+                   SUM(status='Absent') absent
+            FROM attendance WHERE student_id=?
+        """, (session["user_id"],)).fetchone()
+
+        history = [dict(r) for r in con.execute("""
+            SELECT s.subject,s.started_at,r.room_no,a.status,a.marked_at
+            FROM attendance a
+            JOIN sessions s ON s.id=a.session_id
+            JOIN rooms r ON r.id=s.room_id
+            WHERE a.student_id=?
+            ORDER BY s.id DESC
+        """, (session["user_id"],)).fetchall()]
+
+    return jsonify(
+        ok=True,
+        stats={
+            "present": stats["present"] or 0,
+            "absent": stats["absent"] or 0
+        },
+        history=history
+    )
+
+
+if __name__ == "__main__":
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 5000)),
+        debug=False
     )
