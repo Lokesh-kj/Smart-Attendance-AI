@@ -2,910 +2,479 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SmartAttend AI</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<script src="https://unpkg.com/html5-qrcode"></script>
+    <title>SmartAttend AI - Classroom Attendance</title>
 
-<style>
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: Arial, sans-serif;
-}
+    <meta name="description" content="Smart AI-based classroom attendance management system">
 
-body {
-    background: #f1f5f9;
-    color: #172033;
-}
+    <!-- CSS -->
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='script.css') }}">
 
-header {
-    background: #101c38;
-    color: white;
-    padding: 18px 5%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-}
+    <!-- QR Scanner Library -->
+    <script src="https://unpkg.com/html5-qrcode" defer></script>
 
-.logo {
-    font-size: 23px;
-    font-weight: bold;
-}
-
-.logo span {
-    color: #55d6be;
-}
-
-.header-right {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-}
-
-button, .btn {
-    border: none;
-    padding: 11px 18px;
-    border-radius: 9px;
-    cursor: pointer;
-    font-weight: bold;
-    text-decoration: none;
-    display: inline-block;
-}
-
-.primary {
-    background: #2764e7;
-    color: white;
-}
-
-.danger {
-    background: #dc3545;
-    color: white;
-}
-
-.secondary {
-    background: #e7edf7;
-    color: #20304b;
-}
-
-.container {
-    max-width: 1250px;
-    margin: 30px auto;
-    padding: 0 20px;
-}
-
-.page {
-    display: none;
-}
-
-.page.active {
-    display: block;
-}
-
-h1 {
-    font-size: 30px;
-    margin-bottom: 10px;
-}
-
-h2 {
-    margin-bottom: 18px;
-}
-
-.subtitle {
-    color: #64748b;
-    margin-bottom: 25px;
-}
-
-.card {
-    background: white;
-    padding: 24px;
-    border-radius: 16px;
-    box-shadow: 0 5px 22px rgba(20,40,80,.06);
-    margin-bottom: 22px;
-}
-
-.grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 22px;
-}
-
-.stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
-    margin: 25px 0;
-}
-
-.stat {
-    background: white;
-    border-radius: 14px;
-    padding: 23px;
-    box-shadow: 0 4px 18px rgba(20,40,80,.05);
-}
-
-.stat small {
-    color: #64748b;
-}
-
-.stat h2 {
-    color: #2764e7;
-    margin-top: 10px;
-    font-size: 28px;
-}
-
-input, select {
-    width: 100%;
-    padding: 12px;
-    margin: 8px 0 16px;
-    border: 1px solid #d5deeb;
-    border-radius: 8px;
-    outline: none;
-}
-
-input:focus, select:focus {
-    border-color: #2764e7;
-}
-
-label {
-    font-weight: bold;
-    font-size: 14px;
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-    min-width: 580px;
-}
-
-th, td {
-    padding: 13px;
-    border-bottom: 1px solid #e8edf4;
-    text-align: left;
-    font-size: 14px;
-}
-
-th {
-    background: #f5f8fc;
-}
-
-.table-wrap {
-    overflow-x: auto;
-}
-
-.badge {
-    padding: 6px 10px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: bold;
-}
-
-.present {
-    background: #d8f8e8;
-    color: #137448;
-}
-
-.absent {
-    background: #ffe1e3;
-    color: #b42332;
-}
-
-.notice {
-    padding: 14px;
-    background: #eaf2ff;
-    color: #2451a6;
-    border-radius: 9px;
-    margin: 15px 0;
-}
-
-.login-box {
-    max-width: 430px;
-    margin: 65px auto;
-}
-
-.login-box .card {
-    padding: 35px;
-}
-
-.login-box h1 {
-    text-align: center;
-}
-
-.login-box p {
-    text-align: center;
-    color: #64748b;
-    margin-bottom: 25px;
-}
-
-.full {
-    width: 100%;
-}
-
-.role-buttons {
-    display: flex;
-    gap: 10px;
-    margin: 15px 0;
-}
-
-.role-buttons button {
-    flex: 1;
-}
-
-.qr-area {
-    text-align: center;
-}
-
-#reader {
-    width: 100%;
-    max-width: 400px;
-    margin: 20px auto;
-}
-
-#qr-image {
-    width: 230px;
-    max-width: 100%;
-    display: block;
-    margin: 20px auto;
-}
-
-#message {
-    padding: 15px;
-    border-radius: 9px;
-    margin-top: 15px;
-    background: #edf2f7;
-}
-
-.hidden {
-    display: none !important;
-}
-
-footer {
-    text-align: center;
-    padding: 25px;
-    color: #64748b;
-}
-
-@media(max-width: 800px) {
-    .grid {
-        grid-template-columns: 1fr;
-    }
-
-    .stats {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    header {
-        flex-wrap: wrap;
-    }
-}
-
-@media(max-width: 450px) {
-    .stats {
-        grid-template-columns: 1fr;
-    }
-
-    .role-buttons {
-        flex-direction: column;
-    }
-}
-</style>
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 
 <body>
 
-<header>
-    <div class="logo">SmartAttend <span>AI</span></div>
-    <div class="header-right">
-        <span id="user-display"></span>
-        <button class="secondary hidden" id="logout-btn" onclick="logout()">Logout</button>
-    </div>
-</header>
-
-<div class="container">
-
-<!-- LOGIN PAGE -->
-<section id="login-page" class="page active">
-
-<div class="login-box">
-<div class="card">
-
-<h1>SmartAttend AI</h1>
-<p>Smart Classroom Attendance System</p>
-
-<label>Login Role</label>
-<select id="login-role">
-<option value="admin">Admin</option>
-<option value="faculty">Faculty</option>
-<option value="student">Student</option>
-</select>
-
-<label>Username / USN</label>
-<input id="username" placeholder="Enter username">
-
-<label>Password</label>
-<input id="password" type="password" placeholder="Enter password">
-
-<button class="primary full" onclick="login()">Login</button>
-
-<div class="notice">
-<b>Demo Accounts</b><br>
-Admin: admin / admin123<br>
-Faculty: faculty / faculty123<br>
-Student: 1SS23AI001 / student123
-</div>
-
-<div id="login-message"></div>
-
-</div>
-</div>
-</section>
-
-<!-- ADMIN DASHBOARD -->
-<section id="admin-page" class="page">
-
-<h1>Admin Dashboard</h1>
-<p class="subtitle">Manage students, classrooms and attendance.</p>
-
-<div class="stats">
-<div class="stat"><small>Total Students</small><h2 id="student-count">0</h2></div>
-<div class="stat"><small>Classrooms</small><h2 id="room-count">0</h2></div>
-<div class="stat"><small>Present Today</small><h2 id="present-count">0</h2></div>
-<div class="stat"><small>Absent Today</small><h2 id="absent-count">0</h2></div>
-</div>
-
-<div class="grid">
-
-<div class="card">
-<h2>Add Student</h2>
-
-<label>Student Name</label>
-<input id="new-name" placeholder="Student name">
-
-<label>USN</label>
-<input id="new-usn" placeholder="College USN">
-
-<label>Parent Mobile Number</label>
-<input id="new-phone" placeholder="+91XXXXXXXXXX">
-
-<label>Branch</label>
-<input id="new-branch" value="AIML">
-
-<label>Password</label>
-<input id="new-password" value="student123">
-
-<button class="primary full" onclick="addStudent()">Add Student</button>
-</div>
-
-<div class="card">
-<h2>Register Classroom</h2>
-
-<label>Room Number</label>
-<input id="new-room" placeholder="AIML-204">
-
-<label>Room Name</label>
-<input id="new-room-name" placeholder="AIML Classroom">
-
-<button class="primary full" onclick="addRoom()">Add Classroom</button>
-
-<h3 style="margin-top:25px">Registered Rooms</h3>
-<div id="room-list"></div>
-</div>
-
-</div>
-
-<div class="card">
-<h2>Student Records</h2>
-<div class="table-wrap">
-<table>
-<thead>
-<tr><th>Name</th><th>USN</th><th>Branch</th><th>Parent Phone</th></tr>
-</thead>
-<tbody id="admin-students"></tbody>
-</table>
-</div>
-</div>
-
-<div class="card">
-<h2>Attendance Records</h2>
-<div class="table-wrap">
-<table>
-<thead>
-<tr><th>Student</th><th>Subject</th><th>Room</th><th>Status</th><th>Date</th></tr>
-</thead>
-<tbody id="admin-records"></tbody>
-</table>
-</div>
-</div>
-
-</section>
-
-<!-- FACULTY DASHBOARD -->
-<section id="faculty-page" class="page">
-
-<h1>Faculty Dashboard</h1>
-<p class="subtitle">Start attendance for your classroom.</p>
-
-<div class="grid">
-
-<div class="card">
-<h2>Start Attendance</h2>
-
-<label>Subject</label>
-<input id="subject" placeholder="Python Programming">
-
-<label>Classroom</label>
-<select id="faculty-room">
-<option value="">Select Classroom</option>
-</select>
-
-<button class="primary full" onclick="startAttendance()">Start Attendance</button>
-</div>
-
-<div class="card">
-<h2>Active Session</h2>
-<div id="active-session">
-<p>No active session.</p>
-</div>
-</div>
-
-</div>
-
-<div class="card">
-<h2>Present Students</h2>
-<div class="table-wrap">
-<table>
-<thead><tr><th>Name</th><th>USN</th><th>Time</th></tr></thead>
-<tbody id="faculty-present"></tbody>
-</table>
-</div>
-</div>
-
-</section>
-
-<!-- STUDENT DASHBOARD -->
-<section id="student-page" class="page">
-
-<h1>Student Dashboard</h1>
-<p class="subtitle">Welcome to your attendance portal.</p>
-
-<div class="grid">
-
-<div class="card qr-area">
-<h2>Scan Classroom QR</h2>
-<p>Scan the QR code displayed by your faculty.</p>
-
-<div id="reader"></div>
-
-<button class="primary full" onclick="startScanner()">Start Scanner</button>
-<button class="danger full" onclick="stopScanner()">Stop Scanner</button>
-
-<div id="message">Waiting for QR scan...</div>
-</div>
-
-<div class="card">
-<h2>My Attendance</h2>
-
-<div class="stats" style="grid-template-columns:repeat(2,1fr)">
-<div class="stat">
-<small>Present</small>
-<h2 id="my-present">0</h2>
-</div>
-<div class="stat">
-<small>Absent</small>
-<h2 id="my-absent">0</h2>
-</div>
-</div>
-
-<div id="student-history"></div>
-</div>
-
-</div>
-</section>
-
-<!-- QR SESSION PAGE -->
-<section id="session-page" class="page">
-
-<h1>Classroom Attendance Session</h1>
-
-<div class="grid">
-
-<div class="card qr-area">
-<h2 id="session-subject"></h2>
-<p>Room Number: <b id="session-room"></b></p>
-<img id="qr-image" alt="Classroom QR">
-<p id="session-status"></p>
-
-<button class="danger full" onclick="closeAttendance()">
-Close Attendance
-</button>
-</div>
-
-<div class="card">
-<h2>Live Present Students</h2>
-<div class="table-wrap">
-<table>
-<thead><tr><th>Name</th><th>USN</th><th>Time</th></tr></thead>
-<tbody id="session-present"></tbody>
-</table>
-</div>
-</div>
-
-</div>
-</section>
-
-</div>
-
-<footer>SmartAttend AI | Smart College Attendance Management</footer>
-
-<script>
-/*
-This single HTML file is a frontend template.
-The buttons below call the Flask API routes that must be
-implemented in app.py. They are not a standalone database.
-*/
-
-let currentUser = null;
-let scanner = null;
-let activeSession = null;
-let refreshTimer = null;
-
-async function api(url, options = {}) {
-    const response = await fetch(url, {
-        headers: {
-            "Content-Type": "application/json",
-            ...(options.headers || {})
-        },
-        ...options
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-        throw new Error(data.message || "Request failed");
-    }
-
-    return data;
-}
-
-function showPage(page) {
-    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
-    document.getElementById(page + "-page").classList.add("active");
-}
-
-function message(id, text) {
-    document.getElementById(id).textContent = text;
-}
-
-async function login() {
-    const role = document.getElementById("login-role").value;
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-
-    try {
-        const data = await api("/api/login", {
-            method: "POST",
-            body: JSON.stringify({role, username, password})
-        });
-
-        currentUser = data.user;
-        document.getElementById("user-display").textContent = currentUser.name;
-        document.getElementById("logout-btn").classList.remove("hidden");
-
-        showPage(role + "-page");
-
-        if (role === "admin") await loadAdmin();
-        if (role === "faculty") await loadFaculty();
-        if (role === "student") await loadStudent();
-
-    } catch (error) {
-        message("login-message", error.message);
-    }
-}
-
-async function logout() {
-    try {
-        await api("/api/logout", {method: "POST"});
-    } catch (error) {}
-    currentUser = null;
-    activeSession = null;
-    clearInterval(refreshTimer);
-    showPage("login");
-    document.getElementById("logout-btn").classList.add("hidden");
-    document.getElementById("user-display").textContent = "";
-}
-
-async function loadAdmin() {
-    try {
-        const data = await api("/api/admin/dashboard");
-
-        document.getElementById("student-count").textContent = data.students.length;
-        document.getElementById("room-count").textContent = data.rooms.length;
-        document.getElementById("present-count").textContent = data.present;
-        document.getElementById("absent-count").textContent = data.absent;
-
-        document.getElementById("admin-students").innerHTML =
-            data.students.map(s => `
-                <tr>
-                    <td>${escapeHTML(s.name)}</td>
-                    <td>${escapeHTML(s.usn)}</td>
-                    <td>${escapeHTML(s.branch)}</td>
-                    <td>${escapeHTML(s.phone || "-")}</td>
-                </tr>
-            `).join("");
-
-        document.getElementById("room-list").innerHTML =
-            data.rooms.map(r => `
-                <div class="notice">${escapeHTML(r.number)} - ${escapeHTML(r.name || "")}</div>
-            `).join("");
-
-        document.getElementById("admin-records").innerHTML =
-            data.records.map(r => `
-                <tr>
-                    <td>${escapeHTML(r.student)}</td>
-                    <td>${escapeHTML(r.subject)}</td>
-                    <td>${escapeHTML(r.room)}</td>
-                    <td>${escapeHTML(r.status)}</td>
-                    <td>${escapeHTML(r.date)}</td>
-                </tr>
-            `).join("");
-
-    } catch (error) {
-        alert("Admin dashboard: " + error.message);
-    }
-}
-
-async function addStudent() {
-    const payload = {
-        name: document.getElementById("new-name").value.trim(),
-        usn: document.getElementById("new-usn").value.trim(),
-        phone: document.getElementById("new-phone").value.trim(),
-        branch: document.getElementById("new-branch").value.trim(),
-        password: document.getElementById("new-password").value
-    };
-
-    try {
-        await api("/api/admin/students", {
-            method: "POST",
-            body: JSON.stringify(payload)
-        });
-        alert("Student added successfully.");
-        await loadAdmin();
-    } catch (error) {
-        alert(error.message);
-    }
-}
-
-async function addRoom() {
-    const payload = {
-        number: document.getElementById("new-room").value.trim(),
-        name: document.getElementById("new-room-name").value.trim()
-    };
-
-    try {
-        await api("/api/admin/rooms", {
-            method: "POST",
-            body: JSON.stringify(payload)
-        });
-        alert("Classroom registered.");
-        await loadAdmin();
-        await loadFaculty();
-    } catch (error) {
-        alert(error.message);
-    }
-}
-
-async function loadFaculty() {
-    try {
-        const data = await api("/api/faculty/dashboard");
-
-        document.getElementById("faculty-room").innerHTML =
-            '<option value="">Select Classroom</option>' +
-            data.rooms.map(r => `
-                <option value="${escapeHTML(r.number)}">
-                    ${escapeHTML(r.number)} - ${escapeHTML(r.name || "")}
-                </option>
-            `).join("");
-
-        if (data.active) {
-            activeSession = data.active;
-            showActiveSession(data.active);
-            await loadSession();
-            startRefresh();
-        } else {
-            activeSession = null;
-            document.getElementById("active-session").textContent =
-                "No active session.";
-        }
-    } catch (error) {
-        alert("Faculty dashboard: " + error.message);
-    }
-}
-
-async function startAttendance() {
-    const subject = document.getElementById("subject").value.trim();
-    const room = document.getElementById("faculty-room").value;
-
-    try {
-        const data = await api("/api/faculty/start", {
-            method: "POST",
-            body: JSON.stringify({subject, room})
-        });
-
-        activeSession = data.session;
-        showPage("session");
-        showActiveSession(activeSession);
-        await loadSession();
-        startRefresh();
-
-    } catch (error) {
-        alert(error.message);
-    }
-}
-
-function showActiveSession(s) {
-    document.getElementById("active-session").innerHTML = `
-        <div class="notice">
-            <b>${escapeHTML(s.subject)}</b><br>
-            Room: ${escapeHTML(s.room)}<br>
-            Status: Active
-            <br><br>
-            <button class="primary" onclick="showPage('session');loadSession()">
-                Open Session
+    <!-- HEADER -->
+    <header>
+        <div>
+            <h2>🎓 SmartAttend AI</h2>
+            <p>Smart Classroom Attendance System</p>
+        </div>
+
+        <div class="header-right">
+            <span id="welcome"></span>
+            <button id="logout" class="hidden" onclick="logout()">
+                Logout
             </button>
         </div>
-    `;
-}
+    </header>
 
-async function loadSession() {
-    if (!activeSession) return;
 
-    try {
-        const data = await api("/api/faculty/session/" + activeSession.id);
+    <main>
 
-        document.getElementById("session-subject").textContent = data.session.subject;
-        document.getElementById("session-room").textContent = data.session.room;
-        document.getElementById("qr-image").src = data.qr_data;
-        document.getElementById("session-status").textContent = "Session Active";
+        <!-- ================= LOGIN PAGE ================= -->
 
-        const rows = data.present.map(s => `
-            <tr>
-                <td>${escapeHTML(s.name)}</td>
-                <td>${escapeHTML(s.usn)}</td>
-                <td>${escapeHTML(s.time || "-")}</td>
-            </tr>
-        `).join("");
+        <section id="login-view" class="panel">
 
-        document.getElementById("session-present").innerHTML =
-            rows || '<tr><td colspan="3">Waiting for students...</td></tr>';
+            <h1>Welcome Back</h1>
 
-        document.getElementById("faculty-present").innerHTML = rows;
+            <p class="subtitle">
+                Login to your Smart Classroom Attendance Portal
+            </p>
 
-    } catch (error) {
-        console.error(error);
-    }
-}
+            <form onsubmit="event.preventDefault(); login();">
 
-function startRefresh() {
-    clearInterval(refreshTimer);
-    refreshTimer = setInterval(loadSession, 5000);
-}
+                <label for="role">Select Login Role</label>
 
-async function closeAttendance() {
-    if (!activeSession) return;
-    if (!confirm("Close attendance and notify absent students' parents?")) return;
+                <select id="role" required>
+                    <option value="student">Student</option>
+                    <option value="faculty">Faculty</option>
+                    <option value="admin">Admin</option>
+                </select>
 
-    try {
-        const data = await api("/api/faculty/close/" + activeSession.id, {
-            method: "POST"
-        });
 
-        alert(data.message || "Attendance session closed.");
-        clearInterval(refreshTimer);
-        activeSession = null;
-        showPage("faculty");
-        await loadFaculty();
+                <label for="username">Username / USN</label>
 
-    } catch (error) {
-        alert(error.message);
-    }
-}
+                <input
+                    type="text"
+                    id="username"
+                    placeholder="Enter your username or USN"
+                    required
+                >
 
-async function loadStudent() {
-    try {
-        const data = await api("/api/student/dashboard");
 
-        document.getElementById("my-present").textContent = data.present;
-        document.getElementById("my-absent").textContent = data.absent;
+                <label for="password">Password</label>
 
-        document.getElementById("student-history").innerHTML =
-            data.records.map(r => `
-                <div class="notice">
-                    <b>${escapeHTML(r.subject)}</b><br>
-                    Room: ${escapeHTML(r.room)}<br>
-                    Date: ${escapeHTML(r.date)}<br>
-                    <span class="badge ${r.status === "Present" ? "present" : "absent"}">
-                        ${escapeHTML(r.status)}
-                    </span>
+                <input
+                    type="password"
+                    id="password"
+                    placeholder="Enter your password"
+                    required
+                >
+
+                <button type="submit">
+                    Login to Dashboard
+                </button>
+
+            </form>
+
+            <p id="login-msg"></p>
+
+
+            <div class="demo">
+                <h3>Demo Login Details</h3>
+
+                <p><b>Admin:</b> admin</p>
+                <p><b>Password:</b> admin123</p>
+
+                <hr>
+
+                <p><b>Faculty:</b> faculty</p>
+                <p><b>Password:</b> faculty123</p>
+
+                <hr>
+
+                <p><b>Student USN:</b> 1SS23AI001</p>
+                <p><b>Password:</b> student123</p>
+            </div>
+
+        </section>
+
+
+        <!-- ================= ADMIN DASHBOARD ================= -->
+
+        <section id="admin-view" class="hidden">
+
+            <h1>Admin Dashboard</h1>
+
+            <p class="subtitle">
+                Manage students, faculty, classrooms and attendance.
+            </p>
+
+
+            <!-- STATISTICS -->
+
+            <div class="panel">
+                <h2>Attendance Overview</h2>
+
+                <div id="admin-stats">
+                    Loading statistics...
                 </div>
-            `).join("") || "No attendance records.";
+            </div>
 
-    } catch (error) {
-        alert("Student dashboard: " + error.message);
-    }
-}
 
-async function startScanner() {
-    if (!window.Html5Qrcode) {
-        message("message", "QR scanner library could not load.");
-        return;
-    }
+            <!-- CREATE STUDENT -->
 
-    try {
-        scanner = new Html5Qrcode("reader");
+            <div class="panel">
 
-        await scanner.start(
-            {facingMode: "environment"},
-            {fps: 10, qrbox: {width: 230, height: 230}},
-            async decodedText => {
-                try {
-                    const url = new URL(decodedText);
-                    const match = url.pathname.match(/\/qr-mark\/(\d+)/);
-                    const token = url.searchParams.get("token");
+                <h2>➕ Create Student Account</h2>
 
-                    if (!match || !token) {
-                        message("message", "Invalid classroom QR.");
-                        return;
-                    }
+                <form onsubmit="event.preventDefault(); createStudent();">
 
-                    await stopScanner();
+                    <label for="s-name">Student Name</label>
 
-                    const data = await api("/api/mark", {
-                        method: "POST",
-                        body: JSON.stringify({
-                            session_id: Number(match[1]),
-                            token: token
-                        })
-                    });
+                    <input
+                        type="text"
+                        id="s-name"
+                        placeholder="Enter student name"
+                        required
+                    >
 
-                    message("message", data.message);
-                    await loadStudent();
 
-                } catch (error) {
-                    message("message", error.message);
-                }
-            }
-        );
+                    <label for="s-usn">Student USN / Username</label>
 
-        message("message", "Camera active. Scan classroom QR.");
+                    <input
+                        type="text"
+                        id="s-usn"
+                        placeholder="Example: 1SS23AI002"
+                        required
+                    >
 
-    } catch (error) {
-        message("message", "Camera access failed. Allow permission and use HTTPS or localhost.");
-    }
-}
 
-async function stopScanner() {
-    if (scanner) {
-        try {
-            await scanner.stop();
-            scanner.clear();
-        } catch (error) {}
-        scanner = null;
-    }
-}
+                    <label for="s-pass">Create Password</label>
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, c => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[c]);
-}
-</script>
+                    <input
+                        type="password"
+                        id="s-pass"
+                        placeholder="Minimum 6 characters"
+                        minlength="6"
+                        required
+                    >
+
+
+                    <label for="s-branch">Branch</label>
+
+                    <input
+                        type="text"
+                        id="s-branch"
+                        placeholder="Example: AIML"
+                    >
+
+
+                    <label for="s-phone">Student Phone Number</label>
+
+                    <input
+                        type="tel"
+                        id="s-phone"
+                        placeholder="Student phone number"
+                    >
+
+
+                    <label for="p-phone">Parent Phone Number</label>
+
+                    <input
+                        type="tel"
+                        id="p-phone"
+                        placeholder="Parent phone number"
+                    >
+
+                    <button type="submit">
+                        Create Student Account
+                    </button>
+
+                </form>
+
+                <p id="student-msg"></p>
+
+            </div>
+
+
+            <!-- CREATE FACULTY -->
+
+            <div class="panel">
+
+                <h2>👨‍🏫 Create Faculty Account</h2>
+
+                <form onsubmit="event.preventDefault(); createFaculty();">
+
+                    <label for="f-name">Faculty Name</label>
+
+                    <input
+                        type="text"
+                        id="f-name"
+                        placeholder="Enter faculty name"
+                        required
+                    >
+
+
+                    <label for="f-user">Faculty Username</label>
+
+                    <input
+                        type="text"
+                        id="f-user"
+                        placeholder="Create username"
+                        required
+                    >
+
+
+                    <label for="f-pass">Faculty Password</label>
+
+                    <input
+                        type="password"
+                        id="f-pass"
+                        placeholder="Minimum 6 characters"
+                        minlength="6"
+                        required
+                    >
+
+                    <button type="submit">
+                        Create Faculty Account
+                    </button>
+
+                </form>
+
+                <p id="faculty-msg"></p>
+
+            </div>
+
+
+            <!-- ADD CLASSROOM -->
+
+            <div class="panel">
+
+                <h2>🏫 Add Classroom</h2>
+
+                <form onsubmit="event.preventDefault(); createRoom();">
+
+                    <label for="room-no">Room Number</label>
+
+                    <input
+                        type="text"
+                        id="room-no"
+                        placeholder="Example: A101"
+                        required
+                    >
+
+
+                    <label for="room-name">Room Name</label>
+
+                    <input
+                        type="text"
+                        id="room-name"
+                        placeholder="Example: AIML Classroom"
+                        required
+                    >
+
+                    <button type="submit">
+                        Add Classroom
+                    </button>
+
+                </form>
+
+                <p id="room-msg"></p>
+
+            </div>
+
+
+            <!-- STUDENT LIST -->
+
+            <div class="panel">
+
+                <h2>👨‍🎓 Registered Students</h2>
+
+                <div id="student-list">
+                    Student list will appear here.
+                </div>
+
+            </div>
+
+
+            <!-- ATTENDANCE RECORDS -->
+
+            <div class="panel">
+
+                <h2>📊 Attendance Records</h2>
+
+                <div id="admin-records">
+                    Attendance records will appear here.
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================= FACULTY DASHBOARD ================= -->
+
+        <section id="faculty-view" class="hidden">
+
+            <h1>Faculty Portal</h1>
+
+            <p class="subtitle">
+                Start classroom attendance and display the QR code.
+            </p>
+
+
+            <!-- START ATTENDANCE -->
+
+            <div class="panel">
+
+                <h2>Start New Attendance</h2>
+
+                <form onsubmit="event.preventDefault(); startAttendance();">
+
+                    <label for="subject">Select Subject</label>
+
+                    <input
+                        type="text"
+                        id="subject"
+                        placeholder="Example: Data Structures"
+                        required
+                    >
+
+
+                    <label for="room-select">Select Classroom</label>
+
+                    <select id="room-select" required>
+                        <option value="">Loading classrooms...</option>
+                    </select>
+
+
+                    <button type="submit">
+                        Start Attendance
+                    </button>
+
+                </form>
+
+                <p id="faculty-msg"></p>
+
+            </div>
+
+
+            <!-- ACTIVE SESSION -->
+
+            <div id="active-box" class="panel hidden">
+
+                <h2>📱 Live Attendance QR</h2>
+
+                <p>
+                    Ask students to scan this QR code using the
+                    Student Portal scanner.
+                </p>
+
+                <div id="active-info"></div>
+
+                <img
+                    id="qr"
+                    src=""
+                    alt="Classroom attendance QR code"
+                >
+
+                <p id="session-status">
+                    Attendance session is active.
+                </p>
+
+                <button onclick="closeAttendance()">
+                    Close Attendance
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================= STUDENT DASHBOARD ================= -->
+
+        <section id="student-view" class="hidden">
+
+            <h1>Student Portal</h1>
+
+            <p class="subtitle">
+                Scan your classroom QR code and check attendance.
+            </p>
+
+
+            <!-- STUDENT STATISTICS -->
+
+            <div class="panel">
+
+                <h2>My Attendance</h2>
+
+                <div id="student-stats">
+                    Loading attendance...
+                </div>
+
+            </div>
+
+
+            <!-- QR SCANNER -->
+
+            <div class="panel">
+
+                <h2>📷 Scan Classroom QR</h2>
+
+                <p>
+                    Allow camera access and scan the QR code
+                    displayed by your faculty.
+                </p>
+
+                <div id="reader"></div>
+
+                <button onclick="startScanner()">
+                    Start QR Scanner
+                </button>
+
+                <button onclick="stopScanner()">
+                    Stop Scanner
+                </button>
+
+                <p id="scan-msg"></p>
+
+            </div>
+
+
+            <!-- ATTENDANCE HISTORY -->
+
+            <div class="panel">
+
+                <h2>📅 My Attendance History</h2>
+
+                <div id="student-history">
+                    Your attendance history will appear here.
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+        <p>SmartAttend AI</p>
+        <p>Smart Classroom Attendance Management System</p>
+        <p>Developed as an Engineering Project</p>
+    </footer>
 
 </body>
 </html>
