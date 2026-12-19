@@ -1,739 +1,296 @@
 
-"use strict";
+const $ = id => document.getElementById(id);
 
-let currentUser = null;
-let activeSession = null;
-let scanner = null;
-let refreshTimer = null;
-let scanning = false;
+async function api(url, method="GET", body=null) {
+    const options = {
+        method,
+        headers: {"Content-Type":"application/json"}
+    };
 
+    if(body) options.body = JSON.stringify(body);
 
-// ---------------- API CONNECTION ----------------
+    let response;
 
-async function api(url, options = {}) {
+    try {
+        response = await fetch(url, options);
+    } catch(error) {
+        throw new Error("Cannot connect to Flask. Open http://127.0.0.1:5000");
+    }
 
-    const response = await fetch(url, {
-        ...options,
-        credentials: "same-origin",
-        headers: {
-            "Content-Type": "application/json",
-            ...(options.headers || {})
-        }
-    });
+    const data = await response.json();
 
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok || data.ok === false) {
-        throw new Error(data.message || "Something went wrong.");
+    if(!response.ok) {
+        throw new Error(data.error || "Request failed");
     }
 
     return data;
 }
 
-
-// ---------------- SAFE HTML ----------------
-
-function escapeHTML(value) {
-
-    return String(value ?? "").replace(/[&<>"']/g, character => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[character]);
+function message(id, text, error=false) {
+    $(id).textContent = text;
+    $(id).style.color = error ? "red" : "green";
 }
-
-
-// ---------------- PAGE CONTROL ----------------
 
 function showPage(page) {
-
-    document.querySelectorAll(".page").forEach(element => {
-        element.classList.remove("active");
+    ["login","admin","faculty","student"].forEach(p => {
+        $(p+"-view").classList.add("hidden");
     });
 
-    const target = document.getElementById(page + "-page");
-
-    if (target) {
-        target.classList.add("active");
-    }
+    $(page+"-view").classList.remove("hidden");
 }
 
-
-// ---------------- LOGIN ----------------
-
 async function login() {
-
-    const role = document.getElementById("login-role").value;
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-
-    const output = document.getElementById("login-message");
-
-    if (!username || !password) {
-        output.textContent = "Enter username and password.";
-        return;
-    }
-
-    output.textContent = "Checking login...";
-
     try {
-
-        const data = await api("/api/login", {
-            method: "POST",
-            body: JSON.stringify({
-                role,
-                username,
-                password
-            })
+        const d = await api("/api/login","POST",{
+            role:$("role").value,
+            username:$("username").value.trim(),
+            password:$("password").value
         });
 
-        currentUser = data.user;
+        $("welcome").textContent = "Welcome "+d.name;
+        $("logout").classList.remove("hidden");
 
-        document.getElementById("user-display").textContent =
-            currentUser.name;
-
-        document.getElementById("logout-btn")
-            .classList.remove("hidden");
-
-        output.textContent = "";
-
-        if (role === "admin") {
+        if(d.role==="admin") {
             showPage("admin");
             await loadAdmin();
         }
 
-        if (role === "faculty") {
+        if(d.role==="faculty") {
             showPage("faculty");
             await loadFaculty();
         }
 
-        if (role === "student") {
+        if(d.role==="student") {
             showPage("student");
             await loadStudent();
         }
 
-    } catch (error) {
-
-        output.textContent = error.message;
-
+    } catch(e) {
+        message("login-msg",e.message,true);
     }
 }
-
-
-// ---------------- LOGOUT ----------------
 
 async function logout() {
-
-    await stopScanner();
-
-    clearInterval(refreshTimer);
-    refreshTimer = null;
-
-    try {
-        await api("/api/logout", {
-            method: "POST",
-            body: JSON.stringify({})
-        });
-    } catch (error) {
-        console.error(error);
-    }
-
-    currentUser = null;
-    activeSession = null;
-
-    document.getElementById("user-display").textContent = "";
-
-    document.getElementById("logout-btn")
-        .classList.add("hidden");
-
-    document.getElementById("username").value = "";
-    document.getElementById("password").value = "";
-
+    await api("/api/logout","POST",{});
+    $("logout").classList.add("hidden");
+    $("welcome").textContent="";
     showPage("login");
 }
 
+async function createStudent() {
+    try {
+        const d = await api("/api/admin/students","POST",{
+            name:$("s-name").value,
+            usn:$("s-usn").value,
+            password:$("s-pass").value,
+            branch:$("s-branch").value,
+            phone:$("s-phone").value,
+            parent_phone:$("p-phone").value
+        });
 
-// ---------------- ADMIN DASHBOARD ----------------
+        message("student-msg",d.message);
+        await loadAdmin();
+
+    } catch(e) {
+        message("student-msg",e.message,true);
+    }
+}
+
+async function createFaculty() {
+    try {
+        const d = await api("/api/admin/faculty","POST",{
+            name:$("f-name").value,
+            username:$("f-user").value,
+            password:$("f-pass").value
+        });
+
+        message("faculty-msg",d.message);
+
+    } catch(e) {
+        message("faculty-msg",e.message,true);
+    }
+}
+
+async function createRoom() {
+    try {
+        const d = await api("/api/admin/rooms","POST",{
+            room_no:$("room-no").value,
+            room_name:$("room-name").value
+        });
+
+        message("room-msg",d.message);
+        await loadAdmin();
+
+    } catch(e) {
+        message("room-msg",e.message,true);
+    }
+}
 
 async function loadAdmin() {
-
     try {
+        const d = await api("/api/admin/dashboard");
 
-        const data = await api("/api/admin/dashboard");
+        $("admin-stats").innerHTML =
+            `Students: ${d.counts.students} |
+             Rooms: ${d.counts.rooms} |
+             Present: ${d.counts.present} |
+             Absent: ${d.counts.absent}`;
 
-        document.getElementById("student-count").textContent =
-            data.students.length;
+        $("student-list").innerHTML = d.students.map(s =>
+            `<p>${s.name} — ${s.usn} — ${s.branch || ""}</p>`
+        ).join("");
 
-        document.getElementById("room-count").textContent =
-            data.rooms.length;
+        $("admin-records").innerHTML = d.records.map(r =>
+            `<p>${r.name} — ${r.usn} — ${r.subject} — ${r.status}</p>`
+        ).join("");
 
-        document.getElementById("present-count").textContent =
-            data.present;
-
-        document.getElementById("absent-count").textContent =
-            data.absent;
-
-
-        // STUDENT TABLE
-
-        document.getElementById("admin-students").innerHTML =
-            data.students.map(student => `
-                <tr>
-                    <td>${escapeHTML(student.name)}</td>
-                    <td>${escapeHTML(student.usn)}</td>
-                    <td>${escapeHTML(student.branch)}</td>
-                    <td>${escapeHTML(student.phone || "-")}</td>
-                </tr>
-            `).join("") ||
-            '<tr><td colspan="4">No students found.</td></tr>';
-
-
-        // ROOM LIST
-
-        document.getElementById("room-list").innerHTML =
-            data.rooms.map(room => `
-                <div class="notice">
-                    <b>${escapeHTML(room.number)}</b>
-                    - ${escapeHTML(room.name)}
-                </div>
-            `).join("") ||
-            "<p>No classrooms registered.</p>";
-
-
-        // ATTENDANCE TABLE
-
-        document.getElementById("admin-records").innerHTML =
-            data.records.map(record => `
-                <tr>
-                    <td>${escapeHTML(record.student)}</td>
-                    <td>${escapeHTML(record.subject)}</td>
-                    <td>${escapeHTML(record.room)}</td>
-                    <td>
-                        <span class="badge ${
-                            record.status === "Present" ? "present" : "absent"
-                        }">
-                            ${escapeHTML(record.status)}
-                        </span>
-                    </td>
-                    <td>${escapeHTML(record.date)}</td>
-                </tr>
-            `).join("") ||
-            '<tr><td colspan="5">No attendance records.</td></tr>';
-
-    } catch (error) {
-
-        alert("Admin dashboard: " + error.message);
-
+    } catch(e) {
+        alert(e.message);
     }
 }
-
-
-// ---------------- ADD STUDENT ----------------
-
-async function addStudent() {
-
-    const payload = {
-        name: document.getElementById("new-name").value.trim(),
-        usn: document.getElementById("new-usn").value.trim(),
-        phone: document.getElementById("new-phone").value.trim(),
-        branch: document.getElementById("new-branch").value.trim(),
-        password: document.getElementById("new-password").value
-    };
-
-    if (!payload.name || !payload.usn || !payload.password) {
-        alert("Enter student name, USN and password.");
-        return;
-    }
-
-    try {
-
-        const data = await api("/api/admin/students", {
-            method: "POST",
-            body: JSON.stringify(payload)
-        });
-
-        alert(data.message);
-
-        document.getElementById("new-name").value = "";
-        document.getElementById("new-usn").value = "";
-        document.getElementById("new-phone").value = "";
-
-        await loadAdmin();
-
-    } catch (error) {
-
-        alert(error.message);
-
-    }
-}
-
-
-// ---------------- ADD CLASSROOM ----------------
-
-async function addRoom() {
-
-    const payload = {
-        number: document.getElementById("new-room").value.trim(),
-        name: document.getElementById("new-room-name").value.trim()
-    };
-
-    if (!payload.number) {
-        alert("Enter room number.");
-        return;
-    }
-
-    try {
-
-        const data = await api("/api/admin/rooms", {
-            method: "POST",
-            body: JSON.stringify(payload)
-        });
-
-        alert(data.message);
-
-        document.getElementById("new-room").value = "";
-        document.getElementById("new-room-name").value = "";
-
-        await loadAdmin();
-
-        // Refresh faculty room selection
-        await loadFaculty();
-
-        showPage("admin");
-
-    } catch (error) {
-
-        alert(error.message);
-
-    }
-}
-
-
-// ---------------- FACULTY DASHBOARD ----------------
 
 async function loadFaculty() {
-
     try {
+        const d = await api("/api/faculty/dashboard");
 
-        const data = await api("/api/faculty/dashboard");
+        $("room-select").innerHTML = d.rooms.map(r =>
+            `<option value="${r.id}">${r.room_no} - ${r.room_name}</option>`
+        ).join("");
 
-        const select = document.getElementById("faculty-room");
-
-        const previousValue = select.value;
-
-        select.innerHTML = `
-            <option value="">Select Classroom</option>
-            ${data.rooms.map(room => `
-                <option value="${escapeHTML(room.number)}">
-                    ${escapeHTML(room.number)} - ${escapeHTML(room.name)}
-                </option>
-            `).join("")}
-        `;
-
-        if (data.rooms.some(r => r.number === previousValue)) {
-            select.value = previousValue;
+        if(d.active) {
+            activeSession = d.active.id;
+            $("active-box").classList.remove("hidden");
         }
 
-        if (data.active) {
-
-            activeSession = data.active;
-
-            showActiveSession(data.active);
-
-            await loadSession();
-
-            startRefresh();
-
-        } else {
-
-            activeSession = null;
-
-            clearInterval(refreshTimer);
-
-            document.getElementById("active-session").innerHTML =
-                "<p>No active session. Start a new class.</p>";
-
-        }
-
-    } catch (error) {
-
-        alert("Faculty dashboard: " + error.message);
-
+    } catch(e) {
+        alert(e.message);
     }
 }
 
-
-// ---------------- ACTIVE SESSION DISPLAY ----------------
-
-function showActiveSession(item) {
-
-    document.getElementById("active-session").innerHTML = `
-        <div class="notice">
-            <h3>${escapeHTML(item.subject)}</h3>
-            <p>Room: ${escapeHTML(item.room)}</p>
-            <p>Status: Active</p>
-            <br>
-            <button class="primary" onclick="openSessionPage()">
-                Open QR Session
-            </button>
-        </div>
-    `;
-
-}
-
-
-function openSessionPage() {
-
-    showPage("session");
-
-    loadSession();
-
-}
-
-
-// ---------------- START ATTENDANCE ----------------
+let activeSession = null;
 
 async function startAttendance() {
-
-    const subject = document.getElementById("subject").value.trim();
-
-    const room = document.getElementById("faculty-room").value;
-
-    if (!subject || !room) {
-        alert("Enter subject and select classroom.");
-        return;
-    }
-
     try {
-
-        const data = await api("/api/faculty/start", {
-            method: "POST",
-            body: JSON.stringify({
-                subject,
-                room
-            })
+        const d = await api("/api/faculty/start","POST",{
+            subject:$("subject").value,
+            room_id:$("room-select").value
         });
 
-        activeSession = data.session;
+        activeSession = d.session_id;
 
-        document.getElementById("subject").value = "";
+        $("active-box").classList.remove("hidden");
+        $("active-info").textContent =
+            "Session "+d.session_id+" - "+$("subject").value;
 
-        showPage("session");
+        $("qr").src =
+            "https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+
+            encodeURIComponent(d.mark_url);
 
-        await loadSession();
+        message("faculty-msg","Attendance started successfully");
 
-        startRefresh();
-
-    } catch (error) {
-
-        alert(error.message);
-
+    } catch(e) {
+        message("faculty-msg",e.message,true);
     }
 }
-
-
-// ---------------- LOAD QR SESSION ----------------
-
-async function loadSession() {
-
-    if (!activeSession) return;
-
-    try {
-
-        const data = await api(
-            "/api/faculty/session/" + activeSession.id
-        );
-
-        document.getElementById("session-subject").textContent =
-            data.session.subject;
-
-        document.getElementById("session-room").textContent =
-            data.session.room;
-
-        document.getElementById("qr-image").src =
-            data.qr_data;
-
-        document.getElementById("session-status").textContent =
-            "Attendance session is active.";
-
-        const rows = data.present.map(student => `
-            <tr>
-                <td>${escapeHTML(student.name)}</td>
-                <td>${escapeHTML(student.usn)}</td>
-                <td>${escapeHTML(student.time || "-")}</td>
-            </tr>
-        `).join("");
-
-        const empty = `
-            <tr>
-                <td colspan="3">Waiting for students...</td>
-            </tr>
-        `;
-
-        document.getElementById("session-present").innerHTML =
-            rows || empty;
-
-        document.getElementById("faculty-present").innerHTML =
-            rows || empty;
-
-    } catch (error) {
-
-        console.error("Session refresh:", error.message);
-
-    }
-}
-
-
-// ---------------- AUTOMATIC REFRESH ----------------
-
-function startRefresh() {
-
-    clearInterval(refreshTimer);
-
-    refreshTimer = setInterval(() => {
-
-        if (activeSession) {
-            loadSession();
-        }
-
-    }, 5000);
-
-}
-
-
-// ---------------- CLOSE ATTENDANCE ----------------
 
 async function closeAttendance() {
-
-    if (!activeSession) {
-        alert("No active session.");
-        return;
-    }
-
-    const confirmed = confirm(
-        "Close attendance? Students without a present mark will be marked absent and parent SMS attempts will begin."
-    );
-
-    if (!confirmed) return;
-
     try {
-
-        const data = await api(
-            "/api/faculty/close/" + activeSession.id,
-            {
-                method: "POST",
-                body: JSON.stringify({})
-            }
+        const d = await api(
+            "/api/faculty/close/"+activeSession,
+            "POST",
+            {}
         );
 
-        alert(data.message);
-
-        clearInterval(refreshTimer);
-
+        message("faculty-msg",d.message);
+        $("active-box").classList.add("hidden");
         activeSession = null;
 
-        showPage("faculty");
-
-        await loadFaculty();
-
-    } catch (error) {
-
-        alert(error.message);
-
+    } catch(e) {
+        message("faculty-msg",e.message,true);
     }
 }
-
-
-// ---------------- STUDENT DASHBOARD ----------------
 
 async function loadStudent() {
+    const d = await api("/api/student/dashboard");
 
-    try {
+    $("student-stats").textContent =
+        "Present: "+d.stats.present+
+        " | Absent: "+d.stats.absent;
 
-        const data = await api("/api/student/dashboard");
-
-        document.getElementById("my-present").textContent =
-            data.present;
-
-        document.getElementById("my-absent").textContent =
-            data.absent;
-
-        document.getElementById("student-history").innerHTML =
-            data.records.map(record => `
-                <div class="notice">
-                    <b>${escapeHTML(record.subject)}</b>
-                    <br>
-                    Room: ${escapeHTML(record.room)}
-                    <br>
-                    Date: ${escapeHTML(record.date)}
-                    <br>
-                    Status:
-                    <span class="badge ${
-                        record.status === "Present" ? "present" : "absent"
-                    }">
-                        ${escapeHTML(record.status)}
-                    </span>
-                </div>
-            `).join("") ||
-            "<p>No attendance records available.</p>";
-
-    } catch (error) {
-
-        alert("Student dashboard: " + error.message);
-
-    }
+    $("student-history").innerHTML = d.history.map(r =>
+        `<p>${r.subject} | ${r.room_no} | ${r.status}</p>`
+    ).join("");
 }
 
-
-// ---------------- QR SCANNER ----------------
+let scanner = null;
 
 async function startScanner() {
-
-    if (scanning) return;
-
-    if (typeof Html5Qrcode === "undefined") {
-        message("QR scanner library could not load.");
-        return;
-    }
-
     try {
+        if(!window.Html5Qrcode) {
+            throw new Error("Scanner library not loaded");
+        }
 
-        scanner = new Html5Qrcode("reader");
-
-        scanning = true;
-
-        message("Starting camera...");
+        if(!scanner) {
+            scanner = new Html5Qrcode("reader");
+        }
 
         await scanner.start(
-
-            { facingMode: "environment" },
-
-            {
-                fps: 10,
-                qrbox: {
-                    width: 230,
-                    height: 230
-                }
-            },
-
-            async decodedText => {
-
-                if (!scanning) return;
-
+            {facingMode:"environment"},
+            {fps:10,qrbox:220},
+            async decoded => {
                 try {
+                    const u = new URL(decoded);
+                    const match = u.pathname.match(/qr\/(\d+)/);
+                    const token = u.searchParams.get("token");
 
-                    const qrURL = new URL(decodedText);
-
-                    const match = qrURL.pathname.match(
-                        /\/qr-mark\/(\d+)/
-                    );
-
-                    const token = qrURL.searchParams.get("token");
-
-                    if (!match || !token) {
-                        message("Invalid SmartAttend QR code.");
-                        return;
+                    if(!match || !token) {
+                        throw new Error("Invalid attendance QR");
                     }
 
-                    await stopScanner();
-
-                    const data = await api("/api/mark", {
-                        method: "POST",
-                        body: JSON.stringify({
-                            session_id: Number(match[1]),
-                            token
-                        })
+                    const d = await api("/api/mark","POST",{
+                        session_id:Number(match[1]),
+                        token:token
                     });
 
-                    message(data.message);
-
+                    message("scan-msg",d.message);
+                    await stopScanner();
                     await loadStudent();
 
-                } catch (error) {
-
-                    message(error.message);
-
+                } catch(e) {
+                    message("scan-msg",e.message,true);
                 }
-
             }
-
         );
 
-        message("Camera active. Scan the classroom QR.");
-
-    } catch (error) {
-
-        scanning = false;
-        scanner = null;
-
-        message(
-            "Camera error. Allow camera access and open the website through localhost or HTTPS."
-        );
-
+    } catch(e) {
+        message("scan-msg",e.message,true);
     }
 }
-
-
-// ---------------- STOP SCANNER ----------------
 
 async function stopScanner() {
-
-    if (!scanner) {
-        scanning = false;
-        return;
+    if(scanner && scanner.isScanning) {
+        await scanner.stop();
     }
+}
 
+window.addEventListener("DOMContentLoaded",async()=>{
     try {
+        const d = await api("/api/me");
 
-        if (scanning) {
-            await scanner.stop();
-        }
+        if(d.logged_in) {
+            $("welcome").textContent = "Welcome "+d.name;
+            $("logout").classList.remove("hidden");
 
-        scanner.clear();
-
-    } catch (error) {
-
-        console.error(error);
-
-    }
-
-    scanner = null;
-    scanning = false;
-
-}
-
-
-// ---------------- SCANNER MESSAGE ----------------
-
-function message(text) {
-
-    const output = document.getElementById("message");
-
-    if (output) {
-        output.textContent = text;
-    }
-
-}
-
-
-// ---------------- INITIAL PAGE ----------------
-
-document.addEventListener("DOMContentLoaded", () => {
-
-    showPage("login");
-
-    document.getElementById("username").focus();
-
-    // Enter key submits login
-    document.getElementById("password").addEventListener(
-        "keydown",
-        event => {
-            if (event.key === "Enter") {
-                login();
+            if(d.role==="admin") {
+                showPage("admin");
+                await loadAdmin();
+            } else if(d.role==="faculty") {
+                showPage("faculty");
+                await loadFaculty();
+            } else {
+                showPage("student");
+                await loadStudent();
             }
         }
-    );
-
+    } catch(e) {}
 });
